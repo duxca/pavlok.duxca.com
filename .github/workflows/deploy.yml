@@ -28,6 +28,10 @@ jobs:
     # デプロイは PR がマージされたときだけ。マージされずに閉じられた PR では
     # ジョブをスキップする（workflow_dispatch の手動実行は常に対象）。
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    # 本番ゲート: Environment `production` の required reviewer（legokichi）が
+    # 承認するまでジョブは開始しない。Secrets と WIF の資格情報に触れるのは
+    # このジョブだけに閉じ込める。
+    environment: production
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
