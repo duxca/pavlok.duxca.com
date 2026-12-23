@@ -1,0 +1,25 @@
+# 署名鍵（絶対にコミットしない）
+*.keystore
+*.jks
+
+# ビルド成果物
+*.apk
+*.apk.bak
+*.class
+*.dex
+build/
+out/
+dummy
+
+# トークン・ローカル設定（実値を含むためコミットしない）
+server.env
+client.env
+tokens.env
+.env
+local.properties
+.seq
+device.txt
+relay-token.txt
+*token*.txt
+
+__pycache__/

@@ -1,0 +1,18 @@
+[Unit]
+Description=Pavlok relay server (publish / long-poll command queue)
+After=network.target
+
+[Service]
+Type=simple
+User=pavlok
+EnvironmentFile=/opt/pavlok-relay/server.env
+ExecStart=/usr/bin/python3 /opt/pavlok-relay/server.py
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
