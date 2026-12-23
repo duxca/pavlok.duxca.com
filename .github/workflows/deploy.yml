@@ -1,5 +1,15 @@
 name: Deploy relay to duxca VM
 
+env:
+  PROJECT_ID: duxca-298210
+  PROJECT_NUMBER: "93254674393"
+  POOL_ID: githubaction
+  # 既存の github プロバイダは別リポジトリに条件が固定されているため使わず、
+  # このリポジトリ専用の github-pavlok プロバイダを使う（要作成。DEPLOY.md 参照）
+  PROVIDER_ID: github-pavlok
+  SERVICE_ACCOUNT: github-action-pavlok@duxca-298210.iam.gserviceaccount.com
+  IMAGE_REPOSITORY: asia-northeast1-docker.pkg.dev/duxca-298210/cloud-run-source-deploy/pavlok-relay
+
 on:
   push:
     branches: ["main"]
@@ -18,24 +28,35 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      packages: write
+      id-token: write
     steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-    - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-    - name: Log in to GHCR
-      uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+    - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+    - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
       with:
-        registry: ghcr.io
-        username: ${{ github.actor }}
-        password: ${{ secrets.GITHUB_TOKEN }}
+        workload_identity_provider: projects/${{ env.PROJECT_NUMBER }}/locations/global/workloadIdentityPools/${{ env.POOL_ID }}/providers/${{ env.PROVIDER_ID }}
+        project_id: ${{ env.PROJECT_ID }}
+        service_account: ${{ env.SERVICE_ACCOUNT }}
+    - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+    - run: gcloud auth configure-docker asia-northeast1-docker.pkg.dev
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
     - name: Build and push image
-      uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      id: build
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
       with:
         context: relay-server
+        platforms: linux/amd64
         push: true
         tags: |
-          ghcr.io/duxca/pavlok-relay:latest
-          ghcr.io/duxca/pavlok-relay:${{ github.sha }}
+          ${{ env.IMAGE_REPOSITORY }}:latest
+          ${{ env.IMAGE_REPOSITORY }}:${{ github.sha }}
+    - name: Resolve pushed image digest
+      id: image
+      run: |
+        set -euo pipefail
+        image="${{ env.IMAGE_REPOSITORY }}@${{ steps.build.outputs.digest }}"
+        echo "image=${image}" >> "${GITHUB_OUTPUT}"
+        echo "Pushed ${image}"
+        echo "Pushed \`${image}\`" >> "${GITHUB_STEP_SUMMARY}"
     - name: Install cloudflared
       run: |
         curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64

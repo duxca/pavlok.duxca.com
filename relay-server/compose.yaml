@@ -1,7 +1,7 @@
 services:
   relay:
     build: .
-    image: ghcr.io/duxca/pavlok-relay:latest
+    image: asia-northeast1-docker.pkg.dev/duxca-298210/cloud-run-source-deploy/pavlok-relay:latest
     container_name: pavlok-relay
     restart: unless-stopped
     # 非 root・読み取り専用 rootfs・capability 全落としで堅牢化する
