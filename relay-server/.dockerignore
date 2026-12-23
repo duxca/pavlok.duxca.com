@@ -1,0 +1,6 @@
+# ビルド成果物と、トークン実値を含むファイルはコンテキストに入れない
+target
+server.env
+client.env
+.seq
+*.bak-*
