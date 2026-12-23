@@ -5,7 +5,7 @@ env:
   PROJECT_NUMBER: "93254674393"
   POOL_ID: githubaction
   # 既存の github プロバイダは別リポジトリに条件が固定されているため使わず、
-  # このリポジトリ専用の github-pavlok プロバイダを使う（要作成。DEPLOY.md 参照）
+  # このリポジトリ専用の github-pavlok プロバイダを使う（作成済み。DEPLOY.md 参照）
   PROVIDER_ID: github-pavlok
   SERVICE_ACCOUNT: github-action-pavlok@duxca-298210.iam.gserviceaccount.com
   IMAGE_REPOSITORY: asia-northeast1-docker.pkg.dev/duxca-298210/cloud-run-source-deploy/pavlok-relay
@@ -71,9 +71,27 @@ jobs:
         install -d -m 700 ~/.ssh
         printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
         printf 'Host ssh.duxca.com\n  ProxyCommand cloudflared access ssh --hostname %%h\n  BatchMode yes\n  StrictHostKeyChecking accept-new\n' > ~/.ssh/config
-        SSH="ssh legokichi@ssh.duxca.com"
         scp relay-server/compose.yaml legokichi@ssh.duxca.com:/home/legokichi/pavlok-relay/compose.yaml
-        $SSH "cd /home/legokichi/pavlok-relay && sudo docker compose pull && sudo docker compose up -d && sudo docker ps --filter name=pavlok-relay --format '{{.Names}} {{.Status}} {{.Image}}'"
+        # duxca には pull 用の資格情報を残さない。WIF 認証で得た短命アクセストークンを
+        # SSH の標準入力（リモートスクリプトの先頭行の代入）で渡し、duxca 側では
+        # 一時的な DOCKER_CONFIG だけで login して、終了時に消す。
+        AR_TOKEN="$(gcloud auth print-access-token)"
+        echo "::add-mask::${AR_TOKEN}"
+        {
+          printf 'AR_TOKEN=%s\n' "${AR_TOKEN}"
+          cat <<'REMOTE'
+        set -euo pipefail
+        cd /home/legokichi/pavlok-relay
+        DOCKER_CONFIG="$(mktemp -d)"
+        trap 'rm -rf "${DOCKER_CONFIG}"' EXIT
+        printf '%s' "${AR_TOKEN}" | sudo docker --config "${DOCKER_CONFIG}" login --username oauth2accesstoken --password-stdin asia-northeast1-docker.pkg.dev
+        sudo docker --config "${DOCKER_CONFIG}" compose pull
+        sudo docker --config "${DOCKER_CONFIG}" compose up -d
+        sudo docker --config "${DOCKER_CONFIG}" logout asia-northeast1-docker.pkg.dev || true
+        unset AR_TOKEN
+        sudo docker ps --filter name=pavlok-relay --format '{{.Names}} {{.Status}} {{.Image}}'
+        REMOTE
+        } | ssh legokichi@ssh.duxca.com 'bash -s'
     - name: Public check
       run: |
         code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@" || true; }
