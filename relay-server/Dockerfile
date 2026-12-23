@@ -3,7 +3,11 @@ FROM python:3.12-slim
 
 RUN useradd --system --no-create-home --uid 10001 pavlok
 WORKDIR /app
-COPY server.py /app/server.py
+# --chmod: ビルドコンテキスト側のファイルモード（640 等）に引きずられて
+# 非 root ユーザーが読めなくなる事故を防ぐ
+COPY --chmod=644 server.py /app/server.py
+
+LABEL org.opencontainers.image.source="https://github.com/duxca/pavlok.duxca.com"
 
 # コンテナ内では全インターフェースで待ち受ける。
 # 公開範囲は compose.yaml 側の 127.0.0.1 バインドで絞る

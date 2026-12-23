@@ -1,0 +1,65 @@
+name: Deploy relay to duxca VM
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "relay-server/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-pavlok-relay
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+    - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+    - name: Log in to GHCR
+      uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    - name: Build and push image
+      uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+      with:
+        context: relay-server
+        push: true
+        tags: |
+          ghcr.io/duxca/pavlok-relay:latest
+          ghcr.io/duxca/pavlok-relay:${{ github.sha }}
+    - name: Install cloudflared
+      run: |
+        curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+        sudo install -m 755 /tmp/cloudflared /usr/local/bin/cloudflared
+        cloudflared --version
+    - name: Deploy on duxca
+      env:
+        SSH_KEY: ${{ secrets.DUXCA_SSH_KEY }}
+        TUNNEL_SERVICE_TOKEN_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+        TUNNEL_SERVICE_TOKEN_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+      run: |
+        install -d -m 700 ~/.ssh
+        printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519 && chmod 600 ~/.ssh/id_ed25519
+        printf 'Host ssh.duxca.com\n  ProxyCommand cloudflared access ssh --hostname %%h\n  BatchMode yes\n  StrictHostKeyChecking accept-new\n' > ~/.ssh/config
+        SSH="ssh legokichi@ssh.duxca.com"
+        scp relay-server/compose.yaml legokichi@ssh.duxca.com:/home/legokichi/pavlok-relay/compose.yaml
+        $SSH "cd /home/legokichi/pavlok-relay && sudo docker compose pull && sudo docker compose up -d && sudo docker ps --filter name=pavlok-relay --format '{{.Names}} {{.Status}} {{.Image}}'"
+    - name: Public check
+      run: |
+        code() { curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$@" || true; }
+        for i in $(seq 12); do
+          health=$(code https://pavlok.duxca.com/healthz)
+          echo "try $i: GET /healthz=$health"
+          if [ "$health" = 200 ]; then exit 0; fi
+          sleep 5
+        done
+        exit 1
