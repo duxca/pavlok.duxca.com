@@ -11,7 +11,8 @@ env:
   IMAGE_REPOSITORY: asia-northeast1-docker.pkg.dev/duxca-298210/cloud-run-source-deploy/pavlok-relay
 
 on:
-  push:
+  pull_request:
+    types: [closed]
     branches: ["main"]
     paths:
       - "relay-server/**"
@@ -24,6 +25,9 @@ concurrency:
 
 jobs:
   deploy:
+    # デプロイは PR がマージされたときだけ。マージされずに閉じられた PR では
+    # ジョブをスキップする（workflow_dispatch の手動実行は常に対象）。
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
